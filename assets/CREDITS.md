@@ -5,12 +5,37 @@
 
 ## 像素美术
 
+### 第三方：Sunnyside World
+
 | 素材 | 作者 | 许可 | 来源 |
 |---|---|---|---|
-| Sunnyside World（女主/作物/地形/建筑/UI 全套） | Daniel Diggle | CC0* | https://danieldiggle.itch.io/sunnyside |
+| Sunnyside World | Daniel Diggle | CC0* | https://danieldiggle.itch.io/sunnyside |
 
 > \*注：Sunnyside 免费包经多个第三方项目交叉标注为 CC0（ itch 页面含完整条款，本项目经由
 > PixelSRPG-Forge 合集获得，该合集未登记来源；已独立查证后入库）。发布前建议再次访问作者页面确认并支持作者。
+
+本项目使用的 Sunnyside 素材（经逐像素比对核实，v1.1）：
+
+| 类别 | 明细 |
+|---|---|
+| 角色 | 女主全套动作精灵图（原包 bowlhair 系列）；7 位镇民（基于原包 longhair / curlyhair / mophair / shorthair / spikeyhair 调色生成） |
+| 作物 | 游戏内 12 种作物全部（甜菜根、蓝莓、卷心菜、胡萝卜、花椰菜、羽衣甘蓝、欧防风、土豆、南瓜、萝卜、向日葵、小麦） |
+| 田园 | 农田土 tile（tile_soil_0~3，运行时由 farm.js 绘制在作物下方） |
+| 物品 | 绝大部分物品图标（约 360 个，含工具与采集素材） |
+| UI | 九宫格边框（9slice）等 |
+| 特效 | 炊烟粒子帧 |
+
+### 本项目自创（脚本程序化绘制，统一取色于项目 48 色板；以 CC0 发布）
+
+| 类别 | 明细 |
+|---|---|
+| 场景背景 | 全部 16 张 384×216 场景图（v1.1 整体重制；人物、精灵、作物、农田底座由运行时另行绘制，不烘入贴图） |
+| 精灵 | 全部 9 只森林精灵 |
+| 家具 | 全部 25 件 |
+| 作物 | 备用品种 7 种（corn / pea / strawberry / tomato / watermelon / sweetpotato / snowcrystal；当前未在游戏数据中启用） |
+| 物品 | 书籍、作物图标等 44 个 |
+| UI | 按钮 / 边框 / HUD / 图标等 21 个 |
+| 特效 | 花瓣、落叶、雪花、萤火、光斑等 26 帧 |
 
 ## 音乐（assets/audio/bgm/）
 
@@ -40,12 +65,6 @@
 | 霞鹜文楷 LXGW WenKai | 霞鹬（lxgw） | OFL 1.1 | https://github.com/lxgw/LxgwWenKai |
 | Noto Serif SC（思源宋体） | Google / Adobe | OFL 1.1 | https://fonts.google.com/noto/specimen/Noto+Serif+SC |
 | Press Start 2P | CodeMan38 | OFL 1.1 | https://fonts.google.com/specimen/Press+Start+2P |
-
-## 自创素材
-
-| 素材 | 说明 |
-|---|---|
-| 精灵/装饰 tile/UI 边框/特效粒子等（assets/tools/ 脚本生成） | 本项目自创，以 CC0 发布 |
 
 ## 未入库（合规排除）记录
 

@@ -35,6 +35,16 @@
   }
   function isPanelOpen() { return panelOpen; }
 
+  /** 右上状态栏实测宽度 → 左侧列按它收窄（P1-2：长提示 chip 不再压到状态栏上） */
+  function syncHudRight() {
+    const hud = document.getElementById('hud');
+    const r = hud && hud.querySelector('.hud-right');
+    if (!hud || !r) return;
+    const w = r.offsetWidth;
+    if (w > 0) hud.style.setProperty('--hud-right-w', (w + 20) + 'px');
+  }
+  window.addEventListener('resize', syncHudRight);
+
   function refreshHud() {
     if (!WV.state) return;
     document.getElementById('hud-date').textContent = WV.S.Time.dayLabel();
@@ -56,6 +66,7 @@
     spiritChip.textContent = seasonal.length === 0 ? '🔔 本季无限定' :
       (met >= seasonal.length ? `🔔 ${seasonNames[si]}季精灵集齐` : `🔔 ${seasonNames[si]}季限定 ${met}/${seasonal.length}`);
     WV.S.Guide.refreshTip();
+    syncHudRight();
   }
   WV.on('hud:refresh', refreshHud);
 

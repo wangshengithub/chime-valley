@@ -17,12 +17,39 @@
     return { sunny: '☀ 晴', rain: '🌧 雨', snow: '❄ 雪' }[WV.state.weather] || '';
   }
 
-  /** 明日天气：冬季雪概率高，其余晴为主雨次之（固定种子防刷） */
+  /** 整数哈希 → [0,1) 伪随机（可复现、跨平台一致；替代旧版约 25 天周期的线性同余） */
+  function hash01(n) {
+    let x = Math.imul((n | 0) ^ 0x9E3779B9, 0x85EBCA6B) >>> 0;
+    x ^= x >>> 15; x = Math.imul(x, 0xC2B2AE35) >>> 0;
+    x ^= x >>> 13; x = Math.imul(x, 0x27D4EB2F) >>> 0;
+    x ^= x >>> 16;
+    return (x >>> 0) / 4294967296;
+  }
+
+  // 每季「降水」概率（P2-3：旧分布春/秋 14 天全晴，雨只落在夏季）
+  const WET_P = [0.30, 0.34, 0.30, 0.34];   // 春雨 / 夏雨 / 秋雨 / 冬雪
+  const WET_KIND = ['rain', 'rain', 'rain', 'snow'];
+
+  /** 是否降水（纯函数：只依赖 day） */
+  function isWet(day, si) { return hash01(day * 31 + 7) < WET_P[si]; }
+
+  /**
+   * 某日天气：按季节概率独立取值，并保底每季至少 2 个雨/雪天
+   * （若自然随机不足，则固定落在季中第 5、第 10 天）。
+   * day 会先归一到 1~56，因此 rollWeather(57) === rollWeather(1)（跨年预览一致）。
+   */
   function rollWeather(day) {
-    const si = Math.floor((day - 1) / 14);
-    const r = ((day * 9301 + 49297) % 233280) / 233280; // 伪随机（可复现）
-    if (si === 3) return r < 0.35 ? 'snow' : 'sunny';
-    return r < 0.2 ? 'rain' : 'sunny';
+    const d = (((day - 1) % 56) + 56) % 56 + 1;
+    const si = Math.floor((d - 1) / 14);
+    const inSeason = (d - 1) % 14;
+    if (isWet(d, si)) return WET_KIND[si];
+    if (inSeason === 4 || inSeason === 9) {
+      const start = d - inSeason;
+      let wet = 0;
+      for (let i = 0; i < 14; i++) if (isWet(start + i, si)) wet++;
+      if (wet < 2) return WET_KIND[si];   // 保底
+    }
+    return 'sunny';
   }
 
   /** 睡觉：仅弹结算预览面板（确认后才真正结算，取消无任何副作用，P1 修复） */
@@ -95,9 +122,8 @@
           st._endUpgrade = true;
           WV.emit('state:dirty');
         }
-        // 跨年清理（D1/D7）：采集点日标记与访客计数按年重置（原实现含 day 编号，跨年冲突且终身 56 次上限）
-        Object.keys(st.flags).forEach(function (k) { if (/^g_/.test(k)) delete st.flags[k]; });
-        st.lastVisitDay = 0;
+        // 跨年清理（D1/D7）：采集点日标记、访客计数与 NPC 当日送礼/聊天标记按年重置
+        WV.S.Story.resetDayMarkers(st);
         // 注：onSeason 由下方换季演出统一执行（P3-2：跨年也走 seasonTransition）
       }
       else { WV.S.Story.finish(); return; }

@@ -23,6 +23,10 @@
     stage.style.position = 'fixed';
     stage.style.left = '50%'; stage.style.top = '50%';
     stage.style.transform = 'translate(-50%, -50%)';
+    // P1-2 / P2-4：把舞台真实尺寸交给 CSS，HUD 与对话框按舞台而不是按视口排版
+    stage.style.setProperty('--stage-w', (WV.CONST.W * k) + 'px');
+    stage.style.setProperty('--stage-h', (WV.CONST.H * k) + 'px');
+    stage.classList.toggle('compact', k <= 1);   // 1x 舞台（如 844×390 手机横屏）走紧凑 HUD
   }
 
   function init() {

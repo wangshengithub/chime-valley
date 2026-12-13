@@ -9,7 +9,9 @@
   const WV = window.WV;
 
   const KEY = 'windbell-valley-save-v1';
+  const BACKUP_KEY = 'windbell-valley-save-v1-corrupt';   // 坏档备份（供人工恢复）
   let debounceTimer = null;
+  let lastLoadError = null;   // 最近一次 load() 的损坏原因（null=正常/无存档）
 
   /** 新游戏初始状态（一切系统的状态源） */
   function freshState(name) {
@@ -34,7 +36,10 @@
       npc: {},            // {id: {favor(0-2进度), stage, talks}}
       areas: ['farm', 'court', 'town_street', 'ranch', 'forest_edge', 'home_living', 'home_kitchen', 'home_bedroom', 'home_eaves'],
       flags: {},          // 事件防重 {eventId: true}
+      // 正在播放、奖励尚未发放的事件 id（P0-1：读档时补播，奖励不丢）
+      pendingEvents: [],
       guideStep: 0,
+      introDone: false,   // 开场操作说明是否已播完（P2-5：刷新后可补播）
       ending: null,       // 'normal' | 'true'（null=未通关）
       freeMode: false,
       stats: { earned: 0, spent: 0, cooked: 0, gifted: 0, visited: 0 },
@@ -95,25 +100,41 @@
         if (dish && (s.npc[id].favor || 0) >= 2 && s.recipes.indexOf(dish) < 0) s.recipes.push(dish);
       });
     }
+    // v1 补丁：pendingEvents 结构自愈（脏档/手改档可能是对象或含未知 id）
+    if (!Array.isArray(s.pendingEvents)) s.pendingEvents = [];
+    else s.pendingEvents = s.pendingEvents.filter(function (id) { return typeof id === 'string'; });
     return s;
+  }
+
+  /** 读取并迁移存档；失败时返回 null 并记录 lastLoadError（P2-2：标题页据此提示损坏） */
+  function readState() {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) { lastLoadError = null; return null; }
+    const s = JSON.parse(raw);          // 解析失败由调用方捕获
+    if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('存档结构不是对象');
+    delete s.freeze;        // 历史存档中的演出锁一并清除
+    // 清理历史版本遗留的零数量条目
+    Object.keys(s.inventory || {}).forEach(function (k) {
+      if (!s.inventory[k] || s.inventory[k].n <= 0) delete s.inventory[k];
+    });
+    return migrate(s);
   }
 
   function load() {
     try {
-      const raw = localStorage.getItem(KEY);
-      if (!raw) return null;
-      const s = JSON.parse(raw);
-      delete s.freeze;        // 历史存档中的演出锁一并清除
-      // 清理历史版本遗留的零数量条目
-      Object.keys(s.inventory || {}).forEach(function (k) {
-        if (!s.inventory[k] || s.inventory[k].n <= 0) delete s.inventory[k];
-      });
-      return migrate(s);
+      const s = readState();
+      lastLoadError = null;
+      return s;
     } catch (e) {
+      lastLoadError = (e && e.message) || String(e);
       console.error('[save] 读档损坏', e);
       return null;
     }
   }
+
+  /** 最近一次 load() 是否因存档损坏而失败（区别于「本来就没有存档」） */
+  function isCorrupt() { return lastLoadError !== null; }
+  function loadError() { return lastLoadError; }
 
   function summary() {
     const s = load();
@@ -126,12 +147,40 @@
     // 关键：先取消 pending 的防抖写入，否则重置后定时器触发会把旧进度写回（重置不完全 bug）
     clearTimeout(debounceTimer);
     localStorage.removeItem(KEY);
+    lastLoadError = null;
     // 双保险：清掉同源键下任何历史版本残留
     try {
       Object.keys(localStorage).forEach(function (k) {
         if (k.indexOf('windbell-valley-save') === 0) localStorage.removeItem(k);
       });
     } catch (e) { /* 隐私模式等场景忽略 */ }
+  }
+
+  /** 坏档处理：把损坏内容另存一份备份后移除主档（不静默丢弃，可人工恢复） */
+  function discardCorrupt() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw !== null) localStorage.setItem(BACKUP_KEY, raw);
+    } catch (e) { console.warn('[save] 坏档备份失败', e); }
+    clearTimeout(debounceTimer);
+    localStorage.removeItem(KEY);
+    lastLoadError = null;
+  }
+
+  /** 尝试从坏档备份恢复（人工恢复入口） */
+  function restoreBackup() {
+    try {
+      const raw = localStorage.getItem(BACKUP_KEY);
+      if (!raw) return false;
+      localStorage.setItem(KEY, raw);
+      return !!load();
+    } catch (e) {
+      console.error('[save] 备份恢复失败', e);
+      return false;
+    }
+  }
+  function hasBackup() {
+    try { return localStorage.getItem(BACKUP_KEY) !== null; } catch (e) { return false; }
   }
 
   // 写点挂载：切场景 / 主线关键事件
@@ -141,5 +190,10 @@
   WV.on('state:dirty', save);
   WV.on('journal:add', save);
 
-  WV.Save = { freshState: freshState, save: save, saveNow: saveNow, load: load, summary: summary, reset: reset, KEY: KEY };
+  WV.Save = {
+    freshState: freshState, save: save, saveNow: saveNow, load: load, summary: summary, reset: reset,
+    isCorrupt: isCorrupt, loadError: loadError, discardCorrupt: discardCorrupt,
+    restoreBackup: restoreBackup, hasBackup: hasBackup,
+    KEY: KEY, BACKUP_KEY: BACKUP_KEY,
+  };
 })();

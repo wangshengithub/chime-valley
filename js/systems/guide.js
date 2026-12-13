@@ -18,6 +18,7 @@
   /** 开场（进入老屋后）：操作说明 → 柜子回忆（背景故事已由序章交代） */
   function intro() {
     const st = WV.state;
+    if (st.introDone) return;          // P2-5：已播完则不重复
     st.freeze = true;
     WV.Dialogue.say([
       { speaker: '玩法', text: '【操作说明】点击地面任意位置即可走动；点击带标记的门、人物、物品可以互动。发光的圆形箭头是出入口。' },
@@ -25,6 +26,8 @@
       { speaker: '', text: '（推开木门，灰尘在光柱里飞舞。屋子空荡荡的，只有屋檐下的旧风铃，被风吹得喑哑作响。）' },
       { speaker: '', text: '（这里到处都是奶奶生活过的痕迹。先看看屋子里的旧柜子吧——就是那个闪着光点的木柜）', cb: function () {
           st.freeze = false;
+          st.introDone = true;         // P2-5：播完立即落盘，刷新不再重复补播
+          WV.Save.saveNow();
           to(1);
         } },
     ]);

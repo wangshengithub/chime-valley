@@ -64,8 +64,11 @@
     // 女主常用动作 + 场景图（16 张全部预载，总计 <1.5MB）
     ['idle_strip9', 'walk_strip8', 'run_strip8', 'watering_strip5', 'dig_strip13', 'carry_strip8', 'doing_strip8', 'waiting_strip9']
       .forEach(function (a) { list.push('assets/sprites/char/heroine_' + a + '.png'); });
+    // 贴图风格预览（P0-2）：?style=A|B|C 时预载候选版本，否则预载正式图
+    let variant = null;
+    try { const v = new URLSearchParams(window.location.search).get('style'); if (/^[A-Z]$/.test(v || '')) variant = v; } catch (e) { /* ignore */ }
     Object.keys(WV.DATA.scenes).forEach(function (k) {
-      list.push('assets/scenes/' + k + '.png');
+      list.push(variant ? 'assets/scenes/_variants/' + variant + '/' + k + '.png' : 'assets/scenes/' + k + '.png');
     });
     return list;
   }

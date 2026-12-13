@@ -57,7 +57,12 @@
     if (p.state !== 'tilled') return;
     const seedId = 'c_' + cropId + '_seed';
     if (!WV.S.Inv.remove(seedId, 1)) { WV.S.UI.toast('没有这种种子了'); return; }
-    if (!WV.S.Energy.spend(1)) { WV.S.Inv.add(seedId, 1); return; }
+    // P3-1 修复：体力不足时回退种子，用静默入包 + 专用提示，避免误报「获得种子」
+    if (!WV.S.Energy.spend(1)) {
+      WV.S.Inv.add(seedId, 1, true);
+      WV.S.UI.toast('体力不够，种子放回了背包 🌱');
+      return;
+    }
     p.state = 'planted'; p.crop = cropId; p.growth = 0; p.watered = false;   // 立即生效
     WV.Audio.playSfx('sfx_pluck');
     WV.emit('state:dirty');

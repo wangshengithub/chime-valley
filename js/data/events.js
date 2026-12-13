@@ -2,6 +2,10 @@
  * events.js —— 主线与支线事件调度表（story.js 扫描）
  * type: 'day'（日期触发，醒来后）/ 'enter'（进入场景）
  * once 默认 true（flags 防重）
+ *
+ * P0-1 修复约定：run(st, done) —— 事件必须在「奖励已发放」之后调用 done()，
+ * story.js 才会写 ev_* flag 并落盘。对话中途刷新/关页时，事件留在 pendingEvents，
+ * 读档后由 Story.resumePending() 补播，奖励不会永久丢失。
  */
 (function () {
   'use strict';
@@ -19,7 +23,7 @@
   LETTERS.forEach(function (L) {
     E.push({
       id: 'letter_' + L[0], type: 'day', day: L[0],
-      run: function (st) {
+      run: function (st, done) {
         st.freeze = true;
         D([
           { speaker: '', text: '（咚咚咚——一大早，有人敲响了门）' },
@@ -29,6 +33,7 @@
             st.freeze = false;
             WV.S.Journal.addMemory(L[1]);
             WV.S.NPC.addFavor('xiaofei', 0.5);
+            done();   // 奖励已发 → 写 flag 并落盘
           } }]));
       },
     });
@@ -38,7 +43,7 @@
   E.push({
     id: 'intro_town', type: 'day', day: 2,
     cond: function (st) { return st.day <= 4; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '', text: '（咚咚咚——）' },
@@ -48,6 +53,7 @@
             st.freeze = false;
             WV.Scene.enter('town_street');
             WV.S.Guide.to(4);
+            done();
           } },
       ]);
     },
@@ -59,13 +65,14 @@
     cond: function (st) {
       return st.plots.filter(function (p) { return p.unlocked && p.state !== 'wild'; }).length >= 10;
     },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '', text: '（翻整最后一块荒田时，锄头碰到了什么硬东西——）' },
         { speaker: '', text: '（土里埋着一把生锈的旧浇花壶，壶底刻着一行小字）', cb: function () {
             st.freeze = false;
             WV.S.Journal.addMemory(3);
+            done();
           } },
       ]);
     },
@@ -75,7 +82,7 @@
   E.push({
     id: 'quest_su', type: 'day', day: 6,
     cond: function (st) { return (WV.S.NPC.st('granny_su').favor >= 0.3); },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '苏婆婆', text: '闺女，帮婆婆盘个账呗？就一回！我这老花镜一摘就抓瞎。' },
@@ -84,6 +91,7 @@
             st.freeze = false;
             WV.S.NPC.advance('granny_su');
             WV.S.Journal.addMemory(4);
+            done();
           } },
       ]);
     },
@@ -93,7 +101,7 @@
   E.push({
     id: 'quest_doudou', type: 'day', day: 8,
     cond: function (st) { return WV.S.NPC.st('doudou').favor >= 0.5; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '豆豆', text: '秘密基地搭好啦！就在森林边的大树上！' },
@@ -102,6 +110,7 @@
             st.freeze = false;
             WV.S.NPC.advance('doudou');
             st.flags.treehouse = true;
+            done();
           } },
       ]);
     },
@@ -111,7 +120,7 @@
   E.push({
     id: 'quest_xiaofei', type: 'day', day: 12,
     cond: function (st) { return WV.S.NPC.st('xiaofei').favor >= 1; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '小飞', text: '那个……你能帮我去后山打听一下吗？我的笔友半年没回信了。' },
@@ -119,6 +128,7 @@
         { speaker: '小飞', text: '回信了！原来护林站整体搬家了！哈哈，太好了！！谢谢你！！', cb: function () {
             st.freeze = false;
             WV.S.NPC.advance('xiaofei');
+            done();
           } },
       ]);
     },
@@ -128,7 +138,7 @@
   E.push({
     id: 'quest_huahua', type: 'enter', scene: 'ranch', day: 10,
     cond: function (st) { return st.day >= 10; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '花花阿姨', text: '哎哟愁死俺了！三只小鸡钻进森林找不着了！' },
@@ -136,6 +146,7 @@
         { speaker: '花花阿姨', text: '哎哟我的小祖宗们！姑娘，太谢谢你了！', cb: function () {
             st.freeze = false;
             WV.S.NPC.advance('huahua');
+            done();
           } },
       ]);
     },
@@ -145,7 +156,7 @@
   E.push({
     id: 'quest_maiqi', type: 'day', day: 16,
     cond: function (st) { return st.stats.gifted >= 1; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '麦琪', text: '这几天收到的菜都新鲜得会唱歌！姐姐说话算话——教你一道我的看家甜点！' },
@@ -157,37 +168,44 @@
             WV.S.Cook.unlock('honey_cake', true);
             WV.S.UI.toast('学会料理：蛋奶舒芙蕾、奶奶的蜂蜜蛋糕！');
             WV.S.Journal.addMemory(8);
+            done();
           } },
       ]);
     },
   });
 
   // ---------- 岩伯支线：最后一次活儿（day≥20 有轻木×3；晨间询问而非自动消耗，防吃掉修路存料） ----------
+  // 材料在选择时扣除并立即落盘；若在后续对话中退出，读档时由 Story.resumePending 凭 yanbo_paid 退回，不会白扣。
   E.push({
     id: 'quest_yanbo', type: 'day', day: 20,
     cond: function (st) { return WV.S.Inv.count('m_lightwood') >= 3; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '岩伯', text: '这轻木……是好料。给我三根，帮你奶奶了桩旧心愿。', choices: [
           { text: '给他三根轻木', cb: function () {
               WV.S.Inv.remove('m_lightwood', 3);
+              st.flags.yanbo_paid = true;   // 已扣料标记（补播时据此退回，防白扣）
+              WV.Save.saveNow();
               D([
                 { speaker: '', text: '（叮叮当当——一枚小巧的木铃铛在他掌心里转了出来）' },
                 { speaker: '岩伯', text: '你奶奶五十岁那年，我打了三次都没打成。今天，成了。——收着吧。', cb: function () {
                     st.freeze = false;
+                    delete st.flags.yanbo_paid;
                     WV.S.NPC.advance('yanbo');
                     WV.S.Journal.addMemory(7);
                     // 剧情家具：奶奶的摇椅随木铃铛一并交付（P1-2：家具图鉴 24/24 可达成）
                     st.furnitureOwned.f_rocker = true;
                     WV.S.Journal.addFurniture('f_rocker');
                     WV.S.UI.toast('获得了「奶奶的摇椅」，去客厅摆放吧');
+                    done();
                   } },
               ]);
             } },
           { text: '先留着修路（需要 5 根）', cb: function () {
               st.freeze = false;
-              delete st.flags.ev_quest_yanbo;   // 拒绝不烧标记：修完路凑齐材料后次日还会再问（防回忆#7 死锁）
+              // 拒绝不烧标记：修完路凑齐材料后次日还会再问（防回忆#7 死锁）
+              done({ retry: true });
               WV.Dialogue.say([{ speaker: '岩伯', text: '……嗯，路要紧。木头的事，不急。' }]);
             } },
         ] },
@@ -199,7 +217,7 @@
   E.push({
     id: 'quest_gu', type: 'day', day: 30,
     cond: function (st) { return WV.S.NPC.st('gu').favor >= 1; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '顾先生', text: '镇志的批注整理得如何？……不急，来，先看看这张。' },
@@ -208,6 +226,7 @@
             st.freeze = false;
             WV.S.NPC.advance('gu');
             WV.S.Journal.addMemory(10);
+            done();
           } },
       ]);
     },
@@ -217,7 +236,7 @@
   E.push({
     id: 'realm_open', type: 'day', day: 44,
     cond: function (st) { return WV.S.NPC.st('gu').stage >= 1; },
-    run: function (st) {
+    run: function (st, done) {
       if (st.areas.indexOf('hill_rock') < 0) st.areas.push('hill_rock');
       if (st.areas.indexOf('spirit_realm') < 0) st.areas.push('spirit_realm');
       st.freeze = true;
@@ -229,6 +248,7 @@
             st.furnitureOwned.f_wishbell = true;   // 剧情家具：许愿风铃（P1-2）
             WV.S.Journal.addFurniture('f_wishbell');
             WV.S.UI.toast('获得了「许愿风铃」，去庭院摆放吧');
+            done();
           } },
       ]);
     },
@@ -238,11 +258,11 @@
   E.push({
     id: 'memory_hint', type: 'day', day: 50,
     cond: function (st) { return st.journal.memories.length < 12; },
-    run: function (st) {
+    run: function (st, done) {
       st.freeze = true;
       D([
         { speaker: '叮当', text: '风铃节快到了……还有回忆没找齐呢。让我看看——' },
-        { speaker: '叮当', text: `还差 ${12 - st.journal.memories.length} 段回忆。镇上的大家、森林里的伙伴，都再走走吧！`, cb: function () { st.freeze = false; } },
+        { speaker: '叮当', text: `还差 ${12 - st.journal.memories.length} 段回忆。镇上的大家、森林里的伙伴，都再走走吧！`, cb: function () { st.freeze = false; done(); } },
       ]);
     },
   });

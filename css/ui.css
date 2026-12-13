@@ -86,6 +86,16 @@ body { font-family: var(--ui-font); user-select: none; -webkit-user-select: none
   .true-end-badge { margin-top: 8px; font-size: 12px; padding: 3px 12px; }
 }
 
+/* 存档损坏提示（P2-2） */
+.corrupt-box {
+  margin: 12px auto 0; max-width: 420px; padding: 10px 14px;
+  background: rgba(59,52,44,.72); border: 1.5px solid #E0A8B4; border-radius: 12px;
+  color: var(--paper); font-size: 12px; line-height: 1.7; text-align: left;
+}
+.corrupt-box p { margin: 0 0 8px; }
+.corrupt-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.corrupt-actions .btn-act { font-size: 12px; padding: 4px 12px; letter-spacing: 1px; }
+
 /* ---------- 序章 ---------- */
 #prologue { background: radial-gradient(ellipse at 50% 40%, #2B2340, #171424 75%); display: flex; align-items: center; justify-content: center; z-index: 54; cursor: pointer; }
 .prologue-page {
@@ -116,18 +126,24 @@ body { font-family: var(--ui-font); user-select: none; -webkit-user-select: none
 
 /* ---------- HUD ---------- */
 #hud { pointer-events: none; z-index: 20; font-size: 13px; }
-.hud-left { position: absolute; top: 8px; left: 10px; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+/* 右上状态栏（金币 + 体力点）占位宽度：左侧列按它收窄，长提示不再压到状态栏上（P1-2） */
+#hud { --hud-right-w: 250px; }
+.hud-left {
+  position: absolute; top: 8px; left: 10px; display: flex; flex-direction: column; gap: 5px; align-items: flex-start;
+  max-width: max(120px, calc(100% - var(--hud-right-w)));
+}
 .hud-right { position: absolute; top: 8px; right: 10px; display: flex; gap: 6px; }
 .hud-bottom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
 .hud-chip {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 4px;
   background: rgba(59,52,44,.82); color: var(--paper); padding: 3px 10px;
   border: 1.5px solid var(--paper2); border-radius: 999px; font-size: 13px;
+  max-width: 100%; min-width: 0;
 }
 #hud-date { cursor: pointer; }
 #hud-date:hover { background: rgba(74,50,44,.92); }
-.hud-tip { cursor: pointer; max-width: 46vw; }
-.hud-tip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-tip { cursor: pointer; max-width: 100%; min-width: 0; }
+.hud-tip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .hud-btn {
   pointer-events: auto; width: 44px; height: 44px; font-size: 20px;
   background: rgba(59,52,44,.85); border: 2px solid var(--paper2); border-radius: 12px;
@@ -148,16 +164,25 @@ body { font-family: var(--ui-font); user-select: none; -webkit-user-select: none
   width: min(92%, 640px); background: linear-gradient(#FDF9F6, var(--paper2));
   border: 3px solid var(--wood-d); border-radius: 14px; padding: 14px 18px 16px;
   box-shadow: 0 4px 0 var(--wood-d), 0 10px 30px rgba(0,0,0,.5); position: relative;
+  /* P2-4：长文本（如 315 字书页）不再撑破舞台——限高 + 内部滚动 */
+  max-height: min(86%, calc(var(--stage-h, 100vh) - 24px));
+  display: flex; flex-direction: column;
 }
 #dlg-speaker {
   position: absolute; top: -14px; left: 14px; background: var(--sakura); color: #fff;
   padding: 2px 14px; border-radius: 999px; border: 2px solid var(--wood-d); font-size: 14px; letter-spacing: 2px;
 }
-#dlg-text { min-height: 54px; font-size: 16px; line-height: 1.75; color: var(--ink); }
+/* P2-4：pre-wrap 保留书页里的 \n\n 分段；超出时框内滚动（点一下显示全文后可滚动阅读） */
+#dlg-text {
+  min-height: 54px; font-size: 16px; line-height: 1.75; color: var(--ink);
+  white-space: pre-wrap; overflow-y: auto; overscroll-behavior: contain;
+  flex: 1 1 auto; min-height: 0;
+  padding-right: 4px;
+}
 #dlg-next { position: absolute; right: 14px; bottom: 8px; color: var(--wood); animation: bob 1s infinite; font-size: 12px; }
 @keyframes bob { 0%,100% { transform: translateY(0);} 50% { transform: translateY(3px);} }
 @keyframes bobCenter { 0%,100% { transform: translate(-50%, 0);} 50% { transform: translate(-50%, 3px);} }
-#dlg-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+#dlg-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; flex: 0 0 auto; }
 .dlg-choice {
   font-family: var(--ui-font); font-size: 15px; text-align: left; padding: 7px 14px;
   background: var(--paper); border: 2px solid var(--wood-d); border-radius: 10px; cursor: pointer;
@@ -330,6 +355,27 @@ body { font-family: var(--ui-font); user-select: none; -webkit-user-select: none
 }
 body.big-font { font-size: 118%; }
 body.big-font #dlg-text { font-size: 18px; }
+
+/* ---------- 紧凑舞台（1x 画布，如 844×390 手机横屏；P1-2 / P2-4） ----------
+   384×216 的 CSS 像素舞台里放不下 13px 的 HUD：整体缩小并把状态栏收成一行，
+   提示 chip 最多两行省略号显示，不再与右上金币/体力重叠。 */
+#stage.compact #hud { font-size: 11px; --hud-right-w: 128px; }
+#stage.compact .hud-left { top: 4px; left: 6px; gap: 3px; }
+#stage.compact .hud-right { top: 4px; right: 6px; gap: 3px; }
+#stage.compact .hud-chip { font-size: 10px; padding: 1px 6px; border-width: 1px; }
+#stage.compact .hud-stamina .dot { width: 6px; height: 6px; margin-left: 1px; }
+#stage.compact .hud-tip span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#stage.compact .hud-bottom { right: 6px; bottom: 6px; gap: 5px; }
+#stage.compact .hud-btn { width: 32px; height: 32px; font-size: 15px; border-width: 1.5px; border-radius: 9px; }
+#stage.compact .scene-name { bottom: 6px; left: 6px; font-size: 11px; letter-spacing: 2px; }
+#stage.compact #dialogue { padding-bottom: 5px; }
+#stage.compact .dlg-box { padding: 9px 12px 11px; border-width: 2px; border-radius: 10px; }
+#stage.compact #dlg-speaker { font-size: 10px; top: -10px; left: 10px; padding: 1px 9px; border-width: 1.5px; }
+#stage.compact #dlg-text { font-size: 11px; line-height: 1.55; min-height: 28px; }
+#stage.compact #dlg-choices { margin-top: 5px; gap: 3px; }
+#stage.compact .dlg-choice { font-size: 11px; padding: 3px 9px; border-width: 1.5px; border-radius: 7px; }
+#stage.compact #dlg-next { right: 8px; bottom: 4px; font-size: 10px; }
+body.big-font #stage.compact #dlg-text { font-size: 12px; }
 
 /* ---------- 自绘控件（拒绝浏览器原生样式） ---------- */
 .wx-range {

@@ -24,15 +24,7 @@
   function toTitle() {
     hide('loading');
     show('title-screen');
-    const sum = WV.Save.summary();
-    const btn = $('btn-continue');
-    if (sum) {
-      $('save-summary').textContent = sum;
-      btn.disabled = false;
-    } else {
-      btn.disabled = true;
-      $('save-summary').textContent = '暂无存档';
-    }
+    renderTitleSave();
     // PRD §2.3：标题界面点亮「已见证真结局」标记
     const saved = WV.Save.load();
     const badge = $('true-end-badge');
@@ -43,6 +35,33 @@
       WV.Audio.playBgm('bgm_title');
       document.getElementById('title-screen').removeEventListener('click', once);
     });
+  }
+
+  /** 标题页的存档状态：正常摘要 / 暂无存档 / 存档损坏（P2-2：损坏必须提示并给出重置入口） */
+  function renderTitleSave() {
+    const sum = WV.Save.summary();
+    const corrupt = WV.Save.isCorrupt();
+    const btn = $('btn-continue');
+    const box = $('corrupt-box');
+    if (corrupt) {
+      btn.disabled = true;
+      $('save-summary').textContent = '存档损坏';
+      if (box) {
+        $('corrupt-msg').textContent = '检测到本地存档已损坏，无法读取（' + (WV.Save.loadError() || '未知错误') + '）。' +
+          '可以备份并重置后重新开始；损坏数据会另存一份备份，不会直接丢弃。';
+        $('btn-corrupt-restore').classList.toggle('hidden', !WV.Save.hasBackup());
+        box.classList.remove('hidden');
+      }
+      return;
+    }
+    if (box) box.classList.add('hidden');
+    if (sum) {
+      $('save-summary').textContent = sum;
+      btn.disabled = false;
+    } else {
+      btn.disabled = true;
+      $('save-summary').textContent = '暂无存档';
+    }
   }
 
   /** 序章：开场叙事演出（吉卜力式文字渐入） */
@@ -113,20 +132,38 @@
     WV.S.UI.refreshHud();
     WV.Scene.enter('home_living', true);
     WV.Engine.start();
-    setTimeout(function () { WV.S.Guide.intro(); }, 600);
+    // P2-5 修复：开场说明开播前先落盘「未完成」标记，刷新/关页后可由 continueGame 补播；
+    // 同步开播（不再延迟 600ms），消除「先点掉旧柜子 → 引导找不到目标」的竞态窗口
+    WV.state.guideStep = 1;
+    WV.state.introDone = false;
     WV.Save.saveNow();   // 首档立即落盘（不等防抖，防开局 0.5s 内关页丢档）
+    WV.S.Guide.intro();
   }
 
   function continueGame() {
     const s = WV.Save.load();
-    if (!s) { WV.S && WV.S.UI ? null : null; return; }
+    if (!s) { renderTitleSave(); return; }   // 坏档/无档：回到标题提示，不进游戏
     WV.state = s;
     hide('title-screen');
     show('hud');
     WV.S.Settings.apply();
+    // P0-1：坏档修复（事件 flag 已置但奖励缺失 → 清 flag 让事件重跑一次）
+    const repaired = WV.S.Story.repairEvents(s);
+    if (repaired.length) {
+      console.warn('[main] 修复了奖励缺失的历史事件：', repaired.join(', '));
+      WV.Save.saveNow();   // 立刻落盘，避免修复结果在下次存档前丢失
+    }
     WV.S.UI.refreshHud();
     WV.Scene.enter(s.scene || 'home_living', true);
     WV.Engine.start();
+    if (repaired.length) WV.S.UI.toast('检测到 ' + repaired.length + ' 段回忆的线索丢失，已为你重新安排 ✨');
+    // P2-5：开场操作说明被刷新打断 → 补播（若回忆 #1 已拿到则直接补推进，不再指向已消失的柜子）
+    if (!s.introDone && s.day === 1 && s.guideStep <= 1) {
+      if (s.journal.memories.indexOf(1) >= 0) { s.guideStep = 2; s.introDone = true; }
+      else WV.S.Guide.intro();
+    }
+    // P0-1：对话中途退出的事件 → 补播，奖励不丢
+    if (s.pendingEvents && s.pendingEvents.length) WV.S.Story.resumePending();
   }
 
   // 标题按钮
@@ -134,6 +171,16 @@
     $('btn-new').onclick = function () { WV.Audio.unlock(); startNew(); };
     $('btn-continue').onclick = function () { WV.Audio.unlock(); continueGame(); };
     $('btn-howto').onclick = function () { WV.S.UI.howto(); };   // 纯静态文本，绝不创建临时 state（P0：防覆盖真实存档）
+    // P2-2：坏档的显式重置入口（先备份再移除，二次确认）
+    $('btn-corrupt-reset').onclick = function () {
+      if (!window.confirm('存档已损坏，无法继续。\n将把损坏数据另存为备份，并清除当前存档以便重新开始。\n\n确定继续吗？')) return;
+      WV.Save.discardCorrupt();
+      renderTitleSave();
+    };
+    $('btn-corrupt-restore').onclick = function () {
+      if (WV.Save.restoreBackup()) { renderTitleSave(); return; }
+      window.alert('备份也无法读取，无法恢复。');
+    };
     boot();
   });
 })();

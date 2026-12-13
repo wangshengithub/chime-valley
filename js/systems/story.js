@@ -20,18 +20,117 @@
     if (WV.state) onEnterScene();
   });
 
+  // 运行时：正在播的事件 id。flag 要等奖励发完才写（P0-1），靠它防同会话内重复触发
+  const inFlight = {};
+
   function scan(kind) {
     const st = WV.state;
+    if (!Array.isArray(st.pendingEvents)) st.pendingEvents = [];
     WV.DATA.events.forEach(function (ev) {
       if (ev.once !== false && st.flags['ev_' + ev.id]) return;
+      if (inFlight[ev.id]) return;
       if (ev.type !== kind) return;
       // day 事件：ev.day 为「最早可触发日」，过期未满足条件则之后每天仍可补触发（任务不会静默作废）
       if (kind === 'day' && st.day < ev.day) return;
       if (kind === 'enter' && ev.scene && ev.scene !== WV.Scene.key) return;
       if (kind === 'enter' && ev.day && st.day < ev.day) return;
       if (ev.cond && !ev.cond(st)) return;
-      st.flags['ev_' + ev.id] = true;
-      ev.run(st);
+      runEvent(ev);
+    });
+  }
+
+  /**
+   * 启动事件（P0-1 修复）：
+   * - 开始时只把 id 记入 pendingEvents 并立即落盘，不写 ev_* flag；
+   * - 事件在自己的奖励回调里调用 done()，此刻才写 flag 并立即 saveNow，
+   *   保证「奖励」与「已完成标记」同一时刻落盘，对话中途退出可在读档时补播。
+   */
+  function runEvent(ev) {
+    const st = WV.state;
+    inFlight[ev.id] = true;
+    if (st.pendingEvents.indexOf(ev.id) < 0) st.pendingEvents.push(ev.id);
+    WV.Save.saveNow();   // pendingEvents 立即落盘（防抖 500ms 内关页会丢）
+    let settled = false;
+    const commit = function (opt) {
+      if (settled) return;
+      settled = true;
+      const s = WV.state;
+      delete inFlight[ev.id];
+      const i = s.pendingEvents.indexOf(ev.id);
+      if (i >= 0) s.pendingEvents.splice(i, 1);
+      if (opt && opt.retry) delete s.flags['ev_' + ev.id];   // 玩家拒绝：条件再满足时还会问
+      else s.flags['ev_' + ev.id] = true;
+      WV.Save.saveNow();   // 奖励与 flag 一起落盘
+    };
+    try { ev.run(st, commit); }
+    catch (e) { console.error('[story] 事件执行失败（保留 pending 以便读档补播）', ev.id, e); }
+  }
+
+  /** 读档补播：对话中途退出的事件（pendingEvents）重跑，保证奖励不丢（P0-1） */
+  function resumePending() {
+    const st = WV.state;
+    const list = (Array.isArray(st.pendingEvents) ? st.pendingEvents : []).slice();
+    if (!list.length) return 0;
+    st.pendingEvents = [];
+    list.forEach(function (id) {
+      const ev = WV.DATA.events.filter(function (e) { return e.id === id; })[0];
+      if (!ev || st.flags['ev_' + id]) return;
+      // 岩伯支线：上次已扣 3 根轻木但没播完 → 先退回再重问，防白扣材料
+      if (id === 'quest_yanbo' && st.flags.yanbo_paid) {
+        delete st.flags.yanbo_paid;
+        st.inventory.m_lightwood = { n: (WV.S.Inv.count('m_lightwood') || 0) + 3 };
+      }
+      runEvent(ev);
+    });
+    return list.length;
+  }
+
+  /** 事件奖励是否齐全（坏档检测用） */
+  function hasMem(st, no) { return st.journal.memories.indexOf(no) >= 0; }
+  const REWARD_CHECKS = {
+    letter_5: function (st) { return hasMem(st, 2); },
+    letter_21: function (st) { return hasMem(st, 6); },
+    letter_34: function (st) { return hasMem(st, 9); },
+    letter_47: function (st) { return hasMem(st, 11); },
+    recall_hoe: function (st) { return hasMem(st, 3); },
+    quest_su: function (st) { return hasMem(st, 4); },
+    quest_maiqi: function (st) { return hasMem(st, 8) && st.recipes.indexOf('souffle') >= 0 && st.recipes.indexOf('honey_cake') >= 0; },
+    quest_yanbo: function (st) { return hasMem(st, 7) && !!st.furnitureOwned.f_rocker; },
+    quest_gu: function (st) { return hasMem(st, 10); },
+    realm_open: function (st) { return !!st.furnitureOwned.f_wishbell; },
+    quest_doudou: function (st) { return !!st.flags.treehouse; },
+    quest_xiaofei: function (st) { return ((st.npc || {}).xiaofei || {}).stage >= 1; },
+    quest_huahua: function (st) { return ((st.npc || {}).huahua || {}).stage >= 1; },
+  };
+
+  /**
+   * 坏档修复：历史版本在对话开始前就写了 ev_* flag，奖励可能永久缺失。
+   * 检测「flag 已置但对应回忆/家具/食谱缺失」→ 清掉 flag 让事件重跑一次。
+   * 岩伯支线旧实现会在选择时先扣 3 根轻木，重跑前退回，避免玩家凑不齐材料。
+   */
+  function repairEvents(st) {
+    if (!st || !st.flags || !st.journal || !st.journal.memories) return [];
+    const fixed = [];
+    Object.keys(REWARD_CHECKS).forEach(function (id) {
+      if (!st.flags['ev_' + id]) return;
+      let ok = false;
+      try { ok = !!REWARD_CHECKS[id](st); } catch (e) { ok = true; }   // 存档结构异常时不误判
+      if (ok) return;
+      delete st.flags['ev_' + id];
+      if (id === 'quest_yanbo' && WV.S.Inv) {
+        st.inventory.m_lightwood = { n: (WV.S.Inv.count('m_lightwood') || 0) + 3 };
+      }
+      fixed.push(id);
+    });
+    return fixed;
+  }
+
+  /** 新的一年（跨年 / 进入自由模式）：按年清理日标记，避免与上一年同一天撞标记 */
+  function resetDayMarkers(st) {
+    Object.keys(st.flags).forEach(function (k) { if (/^g_/.test(k)) delete st.flags[k]; });
+    st.lastVisitDay = 0;
+    Object.keys(st.npc || {}).forEach(function (id) {
+      if (st.npc[id]) { st.npc[id].giftDay = 0; st.npc[id].talkDay = 0; }
     });
   }
 
@@ -132,13 +231,29 @@
     st.freeMode = true;
     st.freeze = true;
     playEnding(st.ending, function () {
-      st.freeze = false;
-      st.day = 1; // 自由模式：季节继续轮转
-      WV.S.UI.refreshHud();
-      WV.S.UI.toast('自由模式：季节继续流转，把图鉴补完吧 ✨');
-      WV.Scene.enter('court', true);
-      WV.emit('state:dirty');
+      enterFreeMode();
     });
+    WV.emit('state:dirty');
+  }
+
+  /**
+   * 进入自由模式（P1-3 修复）：与正常换季一致地重置当日状态。
+   * 之前只改 day=1，导致体力沿用通关前数值、当季作物休眠标记没清、weather 没重 roll。
+   */
+  function enterFreeMode() {
+    const st = WV.state;
+    st.freeze = false;
+    st.day = 1;                       // 自由模式：季节继续轮转
+    st.energy = WV.CONST.MAX_ENERGY;
+    st.weather = WV.S.Time.rollWeather(1);
+    st._todayEarned = 0; st._todaySpent = 0;
+    WV.S.Farm.onSeason();              // 回到春季：按当季重算休眠标记
+    WV.S.Farm.onNewDay();              // 清 watered / 结算成熟与雨天自动浇水
+    resetDayMarkers(st);               // 新的一年：采集点与访客日标记清零
+    WV.Scene.enter('court', true);
+    WV.S.UI.refreshHud();
+    WV.S.UI.toast('自由模式：季节继续流转，把图鉴补完吧 ✨');
+    WV.Save.saveNow();
     WV.emit('state:dirty');
   }
 
@@ -244,5 +359,8 @@
   S.unlockInfo = unlockInfo;
   S.finish = finish;
   S.replayEnding = replayEnding;
+  S.resumePending = resumePending;
+  S.repairEvents = repairEvents;
+  S.resetDayMarkers = resetDayMarkers;
   WV.S.Story = S;
 })();

@@ -151,7 +151,8 @@ python -m http.server 8080
 
 ## 🎨 美术与音频
 
-- 像素素材基底：**Sunnyside World**（Daniel Diggle, CC0）
+- 像素素材基底：**Sunnyside World**（Daniel Diggle, CC0）——女主与镇民角色、12 种作物、物品与 UI 图标
+- 场景背景为本项目自创：16 张 384×216 程序化像素绘制，统一取色于项目 48 色板
 - 10 首治愈系 BGM（四季主题曲 × 4 + 小镇 / 森林 / 夜晚 / 祭典 / 回忆 / 标题）+ 39 个音效
 - 全部素材的来源与授权登记于 [`assets/CREDITS.md`](assets/CREDITS.md)
 

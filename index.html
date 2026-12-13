@@ -37,6 +37,14 @@
         <button id="btn-continue" class="btn-title">继续（<span id="save-summary">—</span>）</button>
         <button id="btn-howto" class="btn-title">玩法说明</button>
       </div>
+      <!-- 存档损坏提示与显式重置入口（P2-2） -->
+      <div id="corrupt-box" class="corrupt-box hidden">
+        <p id="corrupt-msg"></p>
+        <div class="corrupt-actions">
+          <button id="btn-corrupt-reset" class="btn-act danger">备份并重置存档</button>
+          <button id="btn-corrupt-restore" class="btn-act hidden">尝试从备份恢复</button>
+        </div>
+      </div>
       <p class="title-footer">🎧 建议戴上耳机 · 制作：<a href="https://github.com/wangshengithub" target="_blank" rel="noopener">wangshengithub</a></p>
       <div class="title-links">
         <a href="https://chime-valley.pages.dev/" target="_blank" rel="noopener">🎮 在线游玩</a>

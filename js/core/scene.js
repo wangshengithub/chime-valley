@@ -26,12 +26,24 @@
     frame: 0, ft: 0, once: false, onDone: null,
   };
 
+  // 贴图风格预览（P0-2）：URL 带 ?style=A|B|C 时改读 assets/scenes/_variants/<风格>/ 下的候选图，
+  // 仅供挑版对比，不带参数时仍读正式 assets/scenes/*.png
+  const VARIANT = (function () {
+    try {
+      const v = new URLSearchParams(window.location.search).get('style');
+      return /^[A-Z]$/.test(v || '') ? v : null;
+    } catch (e) { return null; }
+  })();
+  function bgPath(key) {
+    return VARIANT ? 'assets/scenes/_variants/' + VARIANT + '/' + key + '.png' : 'assets/scenes/' + key + '.png';
+  }
+
   function enter(key, instant) {
     const def = WV.DATA.scenes[key];
     if (!def) { console.warn('[scene] 未定义场景', key); return; }
     const doSwitch = function () {
       cur.key = key; cur.def = def;
-      cur.bg = WV.Assets.img('assets/scenes/' + key + '.png');
+      cur.bg = WV.Assets.img(bgPath(key));
       cur.npcs = (def.npcs || []).map(function (n) { return Object.assign({ frame: 0, ft: 0 }, n); });
       document.getElementById('scene-name').textContent = def.name || '';
       // 女主入场位（从传送门/默认中下）
@@ -175,6 +187,9 @@
 
   function draw(ctx) {
     if (!cur.def) return;
+    // P1-1 修复：每帧先清屏。背景 PNG 含透明像素时，不清屏会让上一帧的
+    // 色层/女主/飘字在透明区逐帧累积成残影，切场景还会透出上一场景。
+    ctx.clearRect(0, 0, WV.CONST.W, WV.CONST.H);
     // 背景
     if (cur.bg && cur.bg.complete) ctx.drawImage(cur.bg, 0, 0);
     else { ctx.fillStyle = '#2E4560'; ctx.fillRect(0, 0, WV.CONST.W, WV.CONST.H); }
